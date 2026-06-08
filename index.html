@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Siding Metálico</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0a0f1e; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
+  input, select, textarea { font-family: inherit; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+
+const { useState, useEffect, useRef } = React;
+
+const COLORS = [
+  { code: "DG-001", name: "Madera Texturado", hex: "#8B6914" },
+  { code: "DG-002", name: "Madera Liso",      hex: "#A0785A" },
+  { code: "DG-601", name: "Negro",             hex: "#2a2a2a" },
+  { code: "DG-701", name: "Gris",              hex: "#6B7280" },
+  { code: "DG-901", name: "Blanco",            hex: "#D1D5DB" },
+];
+const BODEGAS = ["Victoria", "Santiago"];
+const ACC_LABELS = { esquinero:"Ángulo Esquinero", inicio:"Perfil de Inicio", unionH:"Perfil Unión H" };
+const PRECIOS_CF = { unidad:13500, caja:108000, esquinero:6000, inicio:6000, unionH:9000 };
+const USUARIOS = [
+  { id:"fernando_dueno", nombre:"Fernando Rivera Jara",   rol:"dueno",    emoji:"👑" },
+  { id:"gonzalo",        nombre:"Gonzalo García",          rol:"dueno",    emoji:"👑" },
+  { id:"catherine",      nombre:"Catherine Antinao",       rol:"vendedor", emoji:"🛒" },
+  { id:"fernando_papa",  nombre:"Fernando Rivera (papá)", rol:"simple",   emoji:"👴" },
+];
+const INITIAL_STOCK = {
+  Victoria: {
+    "DG-001":{ cajas:null, esquinero:30,   inicio:54, unionH:40 },
+    "DG-002":{ cajas:null, esquinero:16,   inicio:40, unionH:60 },
+    "DG-601":{ cajas:null, esquinero:null, inicio:null, unionH:57 },
+    "DG-701":{ cajas:null, esquinero:null, inicio:null, unionH:20 },
+    "DG-901":{ cajas:12,   esquinero:16,   inicio:5,  unionH:25 },
+  },
+  Santiago: {
+    "DG-001":{ cajas:null, esquinero:null, inicio:null, unionH:null },
+    "DG-002":{ cajas:null, esquinero:null, inicio:null, unionH:null },
+    "DG-601":{ cajas:null, esquinero:null, inicio:null, unionH:null },
+    "DG-701":{ cajas:null, esquinero:null, inicio:null, unionH:null },
+    "DG-901":{ cajas:null, esquinero:null, inicio:null, unionH:null },
+  },
+};
+
+const fclp  = n => "$" + Math.round(n).toLocaleString("es-CL");
+const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+const nowCL = () => new Date().toLocaleString("es-CL",{timeZone:"America/Santiago",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const calcValor = row => {
+  const s=(row.cajas||0)*PRECIOS_CF.caja, e=(row.esquinero||0)*PRECIOS_CF.esquinero,
+        i=(row.inicio||0)*PRECIOS_CF.inicio, h=(row.unionH||0)*PRECIOS_CF.unionH;
+  return {siding:s,esq:e,ini:i,uH:h,total:s+e+i+h};
+};
+
+const S = {
+  app:{minHeight:"100vh",background:"#0a0f1e",color:"#e2e8f0",padding:"20px 16px"},
+  header:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:18,flexWrap:"wrap",gap:10},
+  title:{fontSize:22,fontWeight:800},subtitle:{color:"#475569",fontSize:13,marginTop:3},
+  headerBtns:{display:"flex",gap:8},
+  tabs:{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"},
+  tab:{background:"#0f172a",border:"1px solid #1e293b",color:"#64748b",borderRadius:8,padding:"8px 14px",fontWeight:600,fontSize:13,cursor:"pointer"},
+  tabActive:{background:"#0f766e",border:"1px solid #0f766e",color:"white"},
+  btabs:{display:"flex",gap:8,marginBottom:12},
+  btab:{background:"#0f172a",border:"1px solid #1e293b",color:"#64748b",borderRadius:8,padding:"7px 14px",fontWeight:600,fontSize:13,cursor:"pointer"},
+  btabA:{background:"#1e3a5f",border:"1px solid #2563eb",color:"#93c5fd"},
+  hint:{color:"#334155",fontSize:12,marginBottom:8},
+  tw:{overflowX:"auto",borderRadius:12,border:"1px solid #1e293b"},
+  table:{width:"100%",borderCollapse:"collapse",fontSize:13},
+  th:{background:"#0d1b2a",padding:"10px 12px",textAlign:"left",color:"#475569",fontWeight:700,fontSize:11,textTransform:"uppercase",letterSpacing:.5,borderBottom:"1px solid #1e293b"},
+  thS:{fontSize:10,color:"#334155",fontWeight:400,textTransform:"none",marginTop:2},
+  tr:{borderBottom:"1px solid #0d1b2a"},
+  td:{padding:"11px 12px",verticalAlign:"middle"},
+  sv:{fontWeight:700,fontSize:15,padding:"3px 6px",borderRadius:6,display:"inline-block",minWidth:26,textAlign:"center"},
+  empty:{textAlign:"center",padding:"40px 20px",color:"#334155",fontSize:15,background:"#0d1b2a",borderRadius:12},
+  statRow:{display:"flex",gap:12,marginBottom:16,flexWrap:"wrap"},
+  stat:{background:"#0d1b2a",border:"1px solid #1e293b",borderLeftWidth:3,borderRadius:12,padding:"13px 16px",flex:"1 1 100px",minWidth:90},
+  statN:{fontSize:17,fontWeight:800,color:"#fbbf24"},statL:{fontSize:11,color:"#475569",marginTop:3,textTransform:"uppercase",letterSpacing:.5},
+  vc:{background:"#0d1b2a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px",marginBottom:10},
+  vH:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8,flexWrap:"wrap",gap:6},
+  vV:{fontWeight:700,fontSize:14},vB:{background:"#1e293b",color:"#64748b",padding:"2px 10px",borderRadius:20,fontSize:12,marginLeft:8},
+  vF:{color:"#475569",fontSize:12},vIs:{display:"flex",flexWrap:"wrap",gap:6},
+  vI:{background:"#1e293b",color:"#94a3b8",padding:"4px 10px",borderRadius:8,fontSize:12},
+  overlay:{position:"fixed",inset:0,background:"rgba(0,0,0,.8)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16},
+  modal:{background:"#0d1b2a",border:"1px solid #1e3a5f",borderRadius:16,padding:"24px 20px",width:"100%",maxWidth:420,maxHeight:"90vh",overflowY:"auto"},
+  mT:{fontSize:17,fontWeight:800,marginBottom:16,lineHeight:1.5},
+  mF:{display:"flex",justifyContent:"flex-end",gap:10,marginTop:18},
+  modeBtn:{flex:1,border:"none",borderRadius:8,padding:"9px",fontWeight:600,fontSize:13,cursor:"pointer",color:"white"},
+  pri:{background:"#0f766e",color:"white",border:"none",borderRadius:8,padding:"10px 20px",fontWeight:700,fontSize:14,cursor:"pointer"},
+  sec:{background:"transparent",color:"#94a3b8",border:"1px solid #334155",borderRadius:8,padding:"10px 16px",fontWeight:600,fontSize:14,cursor:"pointer"},
+  btnV:{background:"#0f766e",color:"white",border:"none",borderRadius:8,padding:"9px 14px",fontWeight:700,fontSize:13,cursor:"pointer"},
+  btnI:{background:"#1e293b",color:"#94a3b8",border:"1px solid #334155",borderRadius:8,padding:"9px 12px",cursor:"pointer"},
+  label:{fontSize:11,color:"#64748b",fontWeight:700,textTransform:"uppercase",letterSpacing:.5,display:"block",marginBottom:5},
+  input:{background:"#080f1a",border:"1px solid #1e293b",borderRadius:8,padding:"9px 12px",color:"white",fontSize:14,outline:"none",width:"100%"},
+  toast:{position:"fixed",top:20,right:20,zIndex:9999,padding:"12px 20px",borderRadius:10,color:"white",fontWeight:700,fontSize:14,boxShadow:"0 4px 24px rgba(0,0,0,.5)"},
+  loginWrap:{minHeight:"100vh",background:"#0a0f1e",display:"flex",alignItems:"center",justifyContent:"center",padding:20},
+  loginBox:{background:"#0d1b2a",border:"1px solid #1e293b",borderRadius:20,padding:"32px 24px",width:"100%",maxWidth:360},
+  loginTitle:{fontSize:24,fontWeight:800,textAlign:"center",marginBottom:6},
+  loginSub:{color:"#475569",textAlign:"center",marginBottom:24,fontSize:14},
+  loginBtn:{width:"100%",background:"#0f172a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px",color:"white",cursor:"pointer",display:"flex",alignItems:"center",gap:14,marginBottom:8},
+};
+
+function Dot({hex}){return <span style={{display:"inline-block",width:11,height:11,borderRadius:"50%",background:hex,border:"1px solid rgba(255,255,255,.25)",marginRight:6,verticalAlign:"middle"}}/>;}
+function Toast({toast}){return toast?<div style={{...S.toast,background:toast.type==="err"?"#dc2626":"#0f766e"}}>{toast.msg}</div>:null;}
+
+function exportarExcel(stock, ventas) {
+  const wb = XLSX.utils.book_new();
+  ["Victoria","Santiago"].forEach(b => {
+    const rows = [["Código","Color","Cajas","Unidades","Esquinero","Perfil Inicio","Unión H","$ Siding","$ Esquinero","$ Inicio","$ Unión H","$ Total"]];
+    COLORS.forEach(c => {
+      const r = stock[b][c.code];
+      const v = calcValor(r);
+      rows.push([c.code, c.name, r.cajas??"-", (r.cajas??0)*8, r.esquinero??"-", r.inicio??"-", r.unionH??"-",
+        v.siding, v.esq, v.ini, v.uH, v.total]);
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Bodega "+b);
+  });
+  if (ventas.length > 0) {
+    const vrows = [["Fecha","Vendedor","Bodega","Código","Producto","Cantidad"]];
+    ventas.forEach(v => v.items.forEach(i => vrows.push([v.fecha, v.vendedor, v.bodega, i.code, i.field==="cajas"?"Siding":ACC_LABELS[i.field], i.qty])));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(vrows), "Historial Ventas");
+  }
+  XLSX.writeFile(wb, "inventario-siding-"+new Date().toISOString().slice(0,10)+".xlsx");
+}
+
+function Login({onLogin}){
+  return <div style={S.loginWrap}><div style={S.loginBox}>
+    <div style={S.loginTitle}>🏗️ Siding Metálico</div>
+    <div style={S.loginSub}>¿Quién eres?</div>
+    {USUARIOS.map(u=><button key={u.id} style={S.loginBtn} onClick={()=>onLogin(u)}>
+      <span style={{fontSize:22}}>{u.emoji}</span>
+      <div><div style={{fontWeight:700,fontSize:15}}>{u.nombre}</div>
+      <div style={{fontSize:12,color:"#475569"}}>{u.rol==="dueno"?"Dueño":u.rol==="vendedor"?"Vendedora":"Vendedor"}</div></div>
+    </button>)}
+  </div></div>;
+}
+
+function SimpleView({usuario,stock,ventas,saveStock,saveVentas,toast_,toast,onLogout}){
+  const [texto,setTexto]=useState(""); const [loading,setLoading]=useState(false);
+  const [preview,setPreview]=useState(null); const [error,setError]=useState("");
+  const procesar=async()=>{
+    if(!texto.trim())return; setLoading(true);setError("");setPreview(null);
+    try{
+      const prompt=`Eres asistente de inventario de siding metálico. Extrae productos vendidos y devuelve SOLO JSON sin explicaciones:
+{"bodega":"Victoria","items":[{"code":"DG-901","field":"cajas","qty":2}]}
+Códigos: DG-001=Madera Texturado,DG-002=Madera Liso,DG-601=Negro,DG-701=Gris,DG-901=Blanco.
+Fields: cajas=Siding,esquinero=Ángulo esquinero,inicio=Perfil inicio,unionH=Perfil unión H.
+Si no menciona bodega usa Victoria. Texto: "${texto}"`;
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,messages:[{role:"user",content:prompt}]})});
+      const data=await res.json();
+      const txt=data.content?.map(i=>i.text||"").join("").replace(/```json|```/g,"").trim();
+      setPreview(JSON.parse(txt));
+    }catch{setError("No entendí. Intenta: 'Vendí 2 cajas blancas y 3 esquineros negro'");}
+    setLoading(false);
+  };
+  const confirmar=()=>{
+    let ns={...stock};
+    for(const item of preview.items){
+      const cur=ns[preview.bodega][item.code][item.field]||0;
+      if(item.qty>cur){toast_(`Stock insuficiente: ${item.code}`,"err");return;}
+      ns={...ns,[preview.bodega]:{...ns[preview.bodega],[item.code]:{...ns[preview.bodega][item.code],[item.field]:cur-item.qty}}};
+    }
+    saveStock(ns);saveVentas([{id:genId(),fecha:nowCL(),vendedor:usuario.nombre,bodega:preview.bodega,items:preview.items},...ventas]);
+    setTexto("");setPreview(null);toast_("✅ Venta registrada");
+  };
+  return <div style={S.app}>
+    <Toast toast={toast}/>
+    <div style={S.header}><div>
+      <div style={S.title}>🏗️ Registrar Venta</div>
+      <div style={S.subtitle}>{usuario.emoji} {usuario.nombre} · <span style={{color:"#475569",cursor:"pointer"}} onClick={onLogout}>Salir</span></div>
+    </div></div>
+    <div style={{background:"#0d1b2a",border:"1px solid #1e293b",borderRadius:14,padding:20,marginBottom:16}}>
+      <div style={{color:"#94a3b8",fontSize:14,marginBottom:10}}>Cuéntame qué vendiste:</div>
+      <textarea style={{...S.input,height:80,resize:"vertical",fontSize:15}} placeholder='Ej: "Vendí 2 cajas blancas y 5 esquineros negros en Victoria"' value={texto} onChange={e=>setTexto(e.target.value)}/>
+      {error&&<div style={{color:"#f87171",fontSize:13,marginTop:8}}>{error}</div>}
+      <button style={{...S.pri,width:"100%",marginTop:12,padding:"12px",fontSize:15}} onClick={procesar} disabled={loading||!texto.trim()}>
+        {loading?"⏳ Procesando...":"Registrar venta"}
+      </button>
+    </div>
+    {preview&&<div style={{background:"#052e16",border:"1px solid #166534",borderRadius:14,padding:20,marginBottom:16}}>
+      <div style={{fontWeight:700,color:"#4ade80",marginBottom:10}}>✅ Entendí esto — ¿confirmas?</div>
+      <div style={{color:"#94a3b8",fontSize:13,marginBottom:8}}>Bodega: <strong style={{color:"white"}}>{preview.bodega}</strong></div>
+      {preview.items.map((item,i)=><div key={i} style={{background:"#0a1f0f",borderRadius:8,padding:"8px 12px",marginBottom:6,fontSize:14}}>
+        <strong>{item.qty}</strong> {item.field==="cajas"?"cajas de siding":(ACC_LABELS[item.field]||"").toLowerCase()} · <Dot hex={COLORS.find(c=>c.code===item.code)?.hex}/>{COLORS.find(c=>c.code===item.code)?.name} ({item.code})
+      </div>)}
+      <div style={{display:"flex",gap:10,marginTop:12}}>
+        <button style={{...S.sec,flex:1}} onClick={()=>setPreview(null)}>Corregir</button>
+        <button style={{...S.pri,flex:1}} onClick={confirmar}>Confirmar</button>
+      </div>
+    </div>}
+    <div style={{color:"#475569",fontSize:12,marginBottom:10}}>INVENTARIO DISPONIBLE</div>
+    {BODEGAS.map(b=><div key={b} style={{marginBottom:16}}>
+      <div style={{color:"#64748b",fontSize:12,fontWeight:700,marginBottom:6}}>📦 Bodega {b}</div>
+      <div style={S.tw}><table style={S.table}>
+        <thead><tr>
+          <th style={S.th}>Código</th><th style={S.th}>Color</th>
+          <th style={{...S.th,color:"#38bdf8"}}>Cajas</th>
+          <th style={{...S.th,color:"#fb923c"}}>Esq.</th>
+          <th style={{...S.th,color:"#a78bfa"}}>Inicio</th>
+          <th style={{...S.th,color:"#34d399"}}>H</th>
+        </tr></thead>
+        <tbody>{COLORS.map(c=>{const r=stock[b][c.code];return <tr key={c.code} style={S.tr}>
+          <td style={{...S.td,fontSize:11,color:"#64748b"}}>{c.code}</td>
+          <td style={S.td}><Dot hex={c.hex}/><span style={{fontSize:12}}>{c.name}</span></td>
+          {["cajas","esquinero","inicio","unionH"].map(f=><td key={f} style={S.td}>
+            <span style={{fontWeight:700,color:r[f]===null?"#334155":r[f]===0?"#ef4444":"#e2e8f0"}}>{r[f]===null?"—":r[f]}</span>
+          </td>)}
+        </tr>})}</tbody>
+      </table></div>
+    </div>)}
+  </div>;
+}
+
+function App(){
+  const [usuario,setUsuario]=useState(null);
+  const [stock,setStock]=useState(null);
+  const [ventas,setVentas]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [view,setView]=useState("inventario");
+  const [bodega,setBodega]=useState("Victoria");
+  const [toast,setToast]=useState(null);
+  const [editCell,setEditCell]=useState(null);
+  const [editVal,setEditVal]=useState("");
+  const [editMode,setEditMode]=useState("set");
+  const [ventaModal,setVentaModal]=useState(false);
+  const [ventaItems,setVentaItems]=useState([{code:"DG-901",field:"cajas",qty:""}]);
+  const [ventaBodega,setVentaBodega]=useState("Victoria");
+  const [transModal,setTransModal]=useState(false);
+  const [transForm,setTransForm]=useState({code:"DG-001",field:"cajas",qty:"",desde:"Victoria"});
+
+  useEffect(()=>{
+    try{
+      const s=localStorage.getItem("siding-stock-v3");
+      const v=localStorage.getItem("siding-ventas-v3");
+      setStock(s?JSON.parse(s):INITIAL_STOCK);
+      setVentas(v?JSON.parse(v):[]);
+    }catch{setStock(INITIAL_STOCK);setVentas([]);}
+    setLoading(false);
+  },[]);
+
+  const saveStock=d=>{setStock(d);try{localStorage.setItem("siding-stock-v3",JSON.stringify(d));}catch{}};
+  const saveVentas=d=>{setVentas(d);try{localStorage.setItem("siding-ventas-v3",JSON.stringify(d));}catch{}};
+  const toast_=(msg,type="ok")=>{setToast({msg,type});setTimeout(()=>setToast(null),3000);};
+
+  if(!usuario)return <Login onLogin={setUsuario}/>;
+  if(loading||!stock)return <div style={{...S.app,display:"flex",alignItems:"center",justifyContent:"center"}}>Cargando...</div>;
+
+  const esDueno=usuario.rol==="dueno";
+  const esSimple=usuario.rol==="simple";
+  if(esSimple)return <SimpleView usuario={usuario} stock={stock} ventas={ventas} saveStock={saveStock} saveVentas={saveVentas} toast_={toast_} toast={toast} onLogout={()=>setUsuario(null)}/>;
+
+  const registrarVenta=()=>{
+    const items=ventaItems.filter(i=>i.qty&&Number(i.qty)>0);
+    if(!items.length)return toast_("Agrega al menos un producto","err");
+    let ns={...stock};
+    for(const item of items){
+      const cur=ns[ventaBodega][item.code][item.field]||0,qty=Number(item.qty);
+      if(qty>cur)return toast_(`Stock insuficiente: ${item.code}`,"err");
+      ns={...ns,[ventaBodega]:{...ns[ventaBodega],[item.code]:{...ns[ventaBodega][item.code],[item.field]:cur-qty}}};
+    }
+    saveStock(ns);saveVentas([{id:genId(),fecha:nowCL(),vendedor:usuario.nombre,bodega:ventaBodega,items:items.map(i=>({...i,qty:Number(i.qty)}))}, ...ventas]);
+    setVentaModal(false);setVentaItems([{code:"DG-901",field:"cajas",qty:""}]);toast_("✅ Venta registrada");
+  };
+
+  const confirmarEdicion=()=>{
+    const val=Number(editVal);
+    if(editVal===""||isNaN(val)||val<0)return toast_("Valor inválido","err");
+    const cur=stock[bodega][editCell.code][editCell.field]||0;
+    const nv=editMode==="set"?val:editMode==="add"?cur+val:Math.max(0,cur-val);
+    saveStock({...stock,[bodega]:{...stock[bodega],[editCell.code]:{...stock[bodega][editCell.code],[editCell.field]:nv}}});
+    setEditCell(null);toast_("Stock actualizado ✅");
+  };
+
+  const doTransfer=()=>{
+    const qty=Number(transForm.qty),dest=BODEGAS.find(b=>b!==transForm.desde),cur=stock[transForm.desde][transForm.code][transForm.field]||0;
+    if(!qty||qty<=0)return toast_("Cantidad inválida","err");
+    if(qty>cur)return toast_("Stock insuficiente","err");
+    saveStock({...stock,
+      [transForm.desde]:{...stock[transForm.desde],[transForm.code]:{...stock[transForm.desde][transForm.code],[transForm.field]:cur-qty}},
+      [dest]:{...stock[dest],[transForm.code]:{...stock[dest][transForm.code],[transForm.field]:(stock[dest][transForm.code][transForm.field]||0)+qty}},
+    });
+    setTransModal(false);toast_(`✅ Transferido ${qty} → ${dest}`);
+  };
+
+  const cur=stock[bodega];
+  const rows=COLORS.map(c=>({...c,row:stock[bodega][c.code],v:calcValor(stock[bodega][c.code])}));
+  const total=rows.reduce((s,r)=>s+r.v.total,0);
+
+  return <div style={S.app}>
+    <Toast toast={toast}/>
+    <div style={S.header}>
+      <div><div style={S.title}>🏗️ Siding Metálico</div>
+        <div style={S.subtitle}>{usuario.emoji} {usuario.nombre} · <span style={{color:"#475569",cursor:"pointer"}} onClick={()=>setUsuario(null)}>Salir</span></div>
+      </div>
+      <div style={S.headerBtns}>
+        {esDueno&&<button style={S.btnI} onClick={()=>exportarExcel(stock,ventas)} title="Exportar Excel">📥</button>}
+        <button style={S.btnV} onClick={()=>{setVentaModal(true);setVentaBodega("Victoria");setVentaItems([{code:"DG-901",field:"cajas",qty:""}]);}}>🛒 Venta</button>
+        {esDueno&&<button style={S.btnI} onClick={()=>{setTransModal(true);setTransForm({code:"DG-001",field:"cajas",qty:"",desde:"Victoria"});}}>🔄</button>}
+      </div>
+    </div>
+
+    <div style={S.tabs}>
+      {["inventario",esDueno&&"valorizacion",esDueno&&"historial"].filter(Boolean).map(v=>(
+        <button key={v} style={{...S.tab,...(view===v?S.tabActive:{})}} onClick={()=>setView(v)}>
+          {v==="inventario"?"📦 Inventario":v==="valorizacion"?"💰 Valorización":"📋 Historial"}
+        </button>
+      ))}
+    </div>
+
+    {(view==="inventario"||view==="valorizacion")&&<div style={S.btabs}>
+      {BODEGAS.map(b=><button key={b} style={{...S.btab,...(bodega===b?S.btabA:{})}} onClick={()=>setBodega(b)}>📦 {b}</button>)}
+    </div>}
+
+    {view==="inventario"&&<>
+      {esDueno&&<div style={S.hint}>Toca una celda para editar</div>}
+      <div style={S.tw}><table style={S.table}>
+        <thead><tr>
+          <th style={S.th}>Código</th><th style={S.th}>Color</th>
+          <th style={{...S.th,color:"#38bdf8"}}>Cajas<div style={S.thS}>8 un/c</div></th>
+          <th style={{...S.th,color:"#38bdf8"}}>Unid.</th>
+          <th style={{...S.th,color:"#fb923c"}}>Esq.</th>
+          <th style={{...S.th,color:"#a78bfa"}}>Inicio</th>
+          <th style={{...S.th,color:"#34d399"}}>H</th>
+        </tr></thead>
+        <tbody>{COLORS.map(c=>{
+          const row=cur[c.code];
+          const cell=(val,field)=><td style={S.td} onClick={esDueno?()=>{setEditVal(val===null?"":String(val));setEditMode("set");setEditCell({code:c.code,field})}:undefined}>
+            <div style={{...S.sv,color:val===null?"#334155":val===0?"#ef4444":"#e2e8f0",cursor:esDueno?"pointer":"default"}}>{val===null?"—":val}</div>
+          </td>;
+          return <tr key={c.code} style={S.tr}>
+            <td style={{...S.td,fontWeight:700,color:"#94a3b8",fontSize:12}}>{c.code}</td>
+            <td style={S.td}><Dot hex={c.hex}/><span style={{fontSize:12}}>{c.name}</span></td>
+            {cell(row.cajas,"cajas")}
+            <td style={S.td}><span style={{color:row.cajas===null?"#334155":"#64748b",fontSize:12}}>{row.cajas===null?"—":row.cajas*8}</span></td>
+            {cell(row.esquinero,"esquinero")}{cell(row.inicio,"inicio")}{cell(row.unionH,"unionH")}
+          </tr>;
+        })}</tbody>
+      </table></div>
+    </>}
+
+    {view==="valorizacion"&&esDueno&&<div>
+      <div style={S.statRow}>
+        <div style={S.stat}><div style={S.statN}>{fclp(total)}</div><div style={S.statL}>Total {bodega}</div></div>
+        <div style={{...S.stat,borderColor:"#38bdf8"}}><div style={{...S.statN,color:"#38bdf8"}}>{fclp(rows.reduce((s,r)=>s+r.v.siding,0))}</div><div style={S.statL}>Siding</div></div>
+        <div style={{...S.stat,borderColor:"#fb923c"}}><div style={{...S.statN,color:"#fb923c"}}>{fclp(rows.reduce((s,r)=>s+r.v.esq+r.v.ini+r.v.uH,0))}</div><div style={S.statL}>Accesorios</div></div>
+      </div>
+      <div style={S.tw}><table style={S.table}>
+        <thead><tr>
+          <th style={S.th}>Código</th><th style={S.th}>Color</th>
+          <th style={{...S.th,color:"#38bdf8"}}>Siding<div style={S.thS}>{fclp(PRECIOS_CF.unidad)}/un</div></th>
+          <th style={{...S.th,color:"#fb923c"}}>Esq.<div style={S.thS}>{fclp(PRECIOS_CF.esquinero)}/un</div></th>
+          <th style={{...S.th,color:"#a78bfa"}}>Inicio<div style={S.thS}>{fclp(PRECIOS_CF.inicio)}/un</div></th>
+          <th style={{...S.th,color:"#34d399"}}>H<div style={S.thS}>{fclp(PRECIOS_CF.unionH)}/un</div></th>
+          <th style={{...S.th,color:"#fbbf24"}}>Total</th>
+        </tr></thead>
+        <tbody>
+          {rows.map(({code,name,hex,row,v})=><tr key={code} style={S.tr}>
+            <td style={{...S.td,fontWeight:700,color:"#94a3b8",fontSize:12}}>{code}</td>
+            <td style={S.td}><Dot hex={hex}/>{name}</td>
+            <td style={S.td}><div style={{fontWeight:700,color:"#38bdf8"}}>{v.siding>0?fclp(v.siding):"—"}</div><div style={{fontSize:11,color:"#475569"}}>{row.cajas!==null?`${row.cajas} cajas`:"—"}</div></td>
+            <td style={S.td}><div style={{fontWeight:700,color:"#fb923c"}}>{v.esq>0?fclp(v.esq):"—"}</div><div style={{fontSize:11,color:"#475569"}}>{row.esquinero!==null?`${row.esquinero} un`:"—"}</div></td>
+            <td style={S.td}><div style={{fontWeight:700,color:"#a78bfa"}}>{v.ini>0?fclp(v.ini):"—"}</div><div style={{fontSize:11,color:"#475569"}}>{row.inicio!==null?`${row.inicio} un`:"—"}</div></td>
+            <td style={S.td}><div style={{fontWeight:700,color:"#34d399"}}>{v.uH>0?fclp(v.uH):"—"}</div><div style={{fontSize:11,color:"#475569"}}>{row.unionH!==null?`${row.unionH} un`:"—"}</div></td>
+            <td style={S.td}><div style={{fontWeight:800,color:"#fbbf24",fontSize:15}}>{v.total>0?fclp(v.total):"—"}</div></td>
+          </tr>)}
+          <tr style={{background:"#0d1b2a",borderTop:"2px solid #1e293b"}}>
+            <td colSpan={2} style={{...S.td,fontWeight:800,color:"#fbbf24"}}>TOTAL</td>
+            <td style={{...S.td,fontWeight:800,color:"#38bdf8"}}>{fclp(rows.reduce((s,r)=>s+r.v.siding,0))}</td>
+            <td style={{...S.td,fontWeight:800,color:"#fb923c"}}>{fclp(rows.reduce((s,r)=>s+r.v.esq,0))}</td>
+            <td style={{...S.td,fontWeight:800,color:"#a78bfa"}}>{fclp(rows.reduce((s,r)=>s+r.v.ini,0))}</td>
+            <td style={{...S.td,fontWeight:800,color:"#34d399"}}>{fclp(rows.reduce((s,r)=>s+r.v.uH,0))}</td>
+            <td style={{...S.td,fontWeight:800,color:"#fbbf24",fontSize:16}}>{fclp(total)}</td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>}
+
+    {view==="historial"&&esDueno&&<div>
+      {ventas.length===0?<div style={S.empty}>Sin ventas registradas aún.</div>:
+        ventas.map(v=><div key={v.id} style={S.vc}>
+          <div style={S.vH}>
+            <div><span style={S.vV}>{v.vendedor}</span><span style={S.vB}>📦 {v.bodega}</span></div>
+            <div style={S.vF}>{v.fecha}</div>
+          </div>
+          <div style={S.vIs}>{v.items.map((item,i)=><span key={i} style={S.vI}>{item.code} · {item.field==="cajas"?"Siding":ACC_LABELS[item.field]} · <strong>{item.qty}</strong> {item.field==="cajas"?"cajas":"un"}</span>)}</div>
+        </div>)
+      }
+    </div>}
+
+    {editCell&&<div style={S.overlay}><div style={S.modal}>
+      <div style={S.mT}>Editar · {editCell.code}<br/><span style={{fontSize:12,color:"#64748b",fontWeight:400}}>{editCell.field==="cajas"?"Siding":ACC_LABELS[editCell.field]} · {bodega}</span></div>
+      <div style={{display:"flex",gap:8,marginBottom:14}}>
+        {[["set","Establecer"],["add","+ Entrada"],["sub","− Salida"]].map(([m,l])=><button key={m} style={{...S.modeBtn,background:editMode===m?"#0f766e":"#1e293b"}} onClick={()=>setEditMode(m)}>{l}</button>)}
+      </div>
+      <input style={S.input} type="number" min="0" value={editVal} onChange={e=>setEditVal(e.target.value)} autoFocus placeholder="0"/>
+      {editMode!=="set"&&<div style={{color:"#64748b",fontSize:13,marginTop:8}}>Actual: <strong style={{color:"white"}}>{stock[bodega][editCell.code][editCell.field]??0}</strong> → <strong style={{color:"#38bdf8"}}>{editMode==="add"?(stock[bodega][editCell.code][editCell.field]||0)+(Number(editVal)||0):Math.max(0,(stock[bodega][editCell.code][editCell.field]||0)-(Number(editVal)||0))}</strong></div>}
+      <div style={S.mF}><button style={S.sec} onClick={()=>setEditCell(null)}>Cancelar</button><button style={S.pri} onClick={confirmarEdicion}>Guardar</button></div>
+    </div></div>}
+
+    {ventaModal&&<div style={S.overlay}><div style={{...S.modal,maxWidth:500}}>
+      <div style={S.mT}>🛒 Registrar Venta</div>
+      <div style={{marginBottom:12}}><label style={S.label}>Bodega</label>
+        <select style={S.input} value={ventaBodega} onChange={e=>setVentaBodega(e.target.value)}>{BODEGAS.map(b=><option key={b}>{b}</option>)}</select>
+      </div>
+      {ventaItems.map((item,idx)=><div key={idx} style={{display:"flex",gap:8,marginBottom:10,alignItems:"flex-end"}}>
+        <div style={{flex:2}}>{idx===0&&<label style={S.label}>Código</label>}
+          <select style={S.input} value={item.code} onChange={e=>{const ni=[...ventaItems];ni[idx]={...ni[idx],code:e.target.value};setVentaItems(ni);}}>
+            {COLORS.map(c=><option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></div>
+        <div style={{flex:2}}>{idx===0&&<label style={S.label}>Producto</label>}
+          <select style={S.input} value={item.field} onChange={e=>{const ni=[...ventaItems];ni[idx]={...ni[idx],field:e.target.value};setVentaItems(ni);}}>
+            <option value="cajas">Siding (cajas)</option><option value="esquinero">Ángulo Esquinero</option>
+            <option value="inicio">Perfil de Inicio</option><option value="unionH">Perfil Unión H</option>
+          </select></div>
+        <div style={{flex:1}}>{idx===0&&<label style={S.label}>Cant.</label>}
+          <input style={S.input} type="number" min="1" placeholder="0" value={item.qty} onChange={e=>{const ni=[...ventaItems];ni[idx]={...ni[idx],qty:e.target.value};setVentaItems(ni);}}/></div>
+        {ventaItems.length>1&&<button style={{...S.sec,padding:"9px 10px"}} onClick={()=>setVentaItems(ventaItems.filter((_,i)=>i!==idx))}>✕</button>}
+      </div>)}
+      <button style={{...S.sec,width:"100%",marginBottom:14}} onClick={()=>setVentaItems([...ventaItems,{code:"DG-901",field:"cajas",qty:""}])}>+ Agregar producto</button>
+      <div style={S.mF}><button style={S.sec} onClick={()=>setVentaModal(false)}>Cancelar</button><button style={S.pri} onClick={registrarVenta}>Confirmar venta</button></div>
+    </div></div>}
+
+    {transModal&&<div style={S.overlay}><div style={S.modal}>
+      <div style={S.mT}>🔄 Transferir entre bodegas</div>
+      <div style={{display:"flex",flexDirection:"column",gap:12}}>
+        <div><label style={S.label}>Desde</label><select style={S.input} value={transForm.desde} onChange={e=>setTransForm(f=>({...f,desde:e.target.value}))}>{BODEGAS.map(b=><option key={b}>{b}</option>)}</select></div>
+        <div><label style={S.label}>Código</label><select style={S.input} value={transForm.code} onChange={e=>setTransForm(f=>({...f,code:e.target.value}))}>{COLORS.map(c=><option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></div>
+        <div><label style={S.label}>Producto</label>
+          <select style={S.input} value={transForm.field} onChange={e=>setTransForm(f=>({...f,field:e.target.value}))}>
+            <option value="cajas">Siding (cajas)</option><option value="esquinero">Ángulo Esquinero</option>
+            <option value="inicio">Perfil de Inicio</option><option value="unionH">Perfil Unión H</option>
+          </select></div>
+        <div><label style={S.label}>Cantidad</label>
+          <input style={S.input} type="number" min="1" value={transForm.qty} onChange={e=>setTransForm(f=>({...f,qty:e.target.value}))} placeholder="0"/>
+          <div style={{color:"#475569",fontSize:12,marginTop:4}}>Disponible: {stock[transForm.desde][transForm.code][transForm.field]??0}</div>
+        </div>
+      </div>
+      <div style={S.mF}><button style={S.sec} onClick={()=>setTransModal(false)}>Cancelar</button><button style={S.pri} onClick={doTransfer}>Transferir</button></div>
+    </div></div>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
